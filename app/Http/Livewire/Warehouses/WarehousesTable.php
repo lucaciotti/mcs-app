@@ -5,7 +5,9 @@ namespace App\Http\Livewire\Warehouses;
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
 use App\Models\Warehouse;
+use Auth;
 use Laratrust;
+use Log;
 use Rappasoft\LaravelLivewireTables\Views\Columns\ButtonGroupColumn;
 use Rappasoft\LaravelLivewireTables\Views\Columns\LinkColumn;
 
@@ -91,6 +93,14 @@ class WarehousesTable extends DataTableComponent
             Column::make("Descrizione", "description")
             ->sortable()
                 ->searchable(),
+            Column::make("Stato", "enabled")
+                ->label(
+                    fn($row, Column $column) => $row->enabled
+                        ? '<span class="badge badge-success">Abilitato</span>'
+                        : '<span class="badge badge-danger">Disabilitato</span>'
+                )
+                ->html()
+                ->sortable(),
             Column::make("Dt.Modifica", "updated_at")
             ->format(
                 fn ($value, $row, Column $column) => '<span class="fa fa-history pr-1"></span>' . $value->format('d-m-Y')
@@ -103,5 +113,46 @@ class WarehousesTable extends DataTableComponent
             //     ->sortable(),
         ];
         return $columns;
+    }
+
+    public function bulkActions(): array
+    {
+        $actions = [];
+        if ($this->canManage()) {
+            $actions = [
+                'enableRows' => 'Abilita selezionati',
+                'disableRows' => 'Disabilita selezionati',
+            ];
+        }
+
+        return $actions;
+    }
+
+    private function canManage(): bool
+    {
+        $user = Auth::user();
+        return $user && ($user->hasRole('admin') || $user->hasRole('manager'));
+    }
+
+    public function enableRows(): void
+    {
+        if (!$this->canManage()) {
+            return;
+        }
+        Warehouse::whereIn('id', $this->getSelected())->update(['enabled' => true]);
+        Log::info('Warehouses bulk enabled', ['ids' => $this->getSelected(), 'by' => Auth::id()]);
+        $this->clearSelected();
+        $this->emit('refreshDatatable');
+    }
+
+    public function disableRows(): void
+    {
+        if (!$this->canManage()) {
+            return;
+        }
+        Warehouse::whereIn('id', $this->getSelected())->update(['enabled' => false]);
+        Log::info('Warehouses bulk disabled', ['ids' => $this->getSelected(), 'by' => Auth::id()]);
+        $this->clearSelected();
+        $this->emit('refreshDatatable');
     }
 }

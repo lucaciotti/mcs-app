@@ -33,6 +33,11 @@ class ProductsImport implements ToCollection, WithStartRow, WithChunkReading, Sk
     protected $rowNum = 1;
     protected $rules = [];
 
+    /**
+     * Codici prodotto trovati nel file Excel (accumulati tra i chunk).
+     */
+    protected array $seenProductCodes = [];
+
     public function __construct($id)
     {
         $this->importedfile = ProductImportFile::find($id);
@@ -100,14 +105,20 @@ class ProductsImport implements ToCollection, WithStartRow, WithChunkReading, Sk
                         'description' => $descr,
                         'unit' => $um,
                         'cost' => $costUn,
-                        'barcode' => $barcode
+                        'barcode' => $barcode,
+                        'enabled' => true
                     ]);
                 } else {
                     $prod->description = $descr;
                     $prod->unit = $um;
                     $prod->cost = $costUn;
                     if (!empty($barcode)) $prod->barcode = $barcode;
+                    $prod->enabled = true;
                     $prod->save();
+                }
+
+                if (!empty($codProd)) {
+                    $this->seenProductCodes[] = $codProd;
                 }
             } catch (\Throwable $th) {
                 report($th);
@@ -131,6 +142,47 @@ class ProductsImport implements ToCollection, WithStartRow, WithChunkReading, Sk
             }
 
             Log::info('Imported Product Code: '.$codProd);
+        }
+    }
+
+    /**
+     * Da chiamare al termine di Excel::import().
+     * Disabilita tutti i prodotti NON presenti nel file Excel; quelli presenti
+     * sono già stati riabilitati in collection().
+     *
+     * Nota: ProductsImport non implementa ShouldQueue, quindi ChunkReader esegue
+     * i chunk in-process sullo stesso oggetto e $seenProductCodes è popolato qui.
+     */
+    public function finalizeImport(): void
+    {
+        try {
+            if (!empty($this->seenProductCodes)) {
+                Product::whereNotIn('code', $this->seenProductCodes)
+                    ->update(['enabled' => false]);
+            }
+            $this->notifyResult(
+                'Import Prodotti completato',
+                'Prodotti aggiornati. I prodotti non presenti nel file Excel sono stati disabilitati.',
+                'info'
+            );
+        } catch (\Throwable $th) {
+            report($th);
+            $this->notifyResult('Import Prodotti - errore', 'Errore: [' . $th->getMessage() . ']', 'error');
+        }
+    }
+
+    private function notifyResult(string $title, string $body, string $level): void
+    {
+        try {
+            $userId = optional($this->importedfile->userCreated())->id;
+            $notifyUsers = User::whereHas('roles', fn ($query) => $query->where('name', 'admin'))
+                ->orWhere('id', $userId)
+                ->get();
+            foreach ($notifyUsers as $user) {
+                Notification::send($user, new DefaultMessageNotify($title, $body, '#', $level));
+            }
+        } catch (\Throwable $th) {
+            report($th);
         }
     }
 

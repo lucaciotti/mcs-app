@@ -101,7 +101,7 @@ class Content extends DynamicContent
         $this->inventory_session_id = $invSession->id;
 
         // SESSIONE MAGAZZINO + REPARTO
-        $this->warehouses = Warehouse::all();
+        $this->warehouses = Warehouse::enabled()->get();
         $this->warehouse_id = Session::get('inventory.session.warehouse_id');
         if($this->warehouse_id){
             $this->updatedWarehouseId();

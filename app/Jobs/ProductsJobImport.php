@@ -40,6 +40,8 @@ class ProductsJobImport implements ShouldQueue
         Log::info('Import Product FileExcelRow Job Started');
         $this->importedfile->status = 'Processing';
         $this->importedfile->save();
-        Excel::import(new ProductsImport($this->importedfile->id), storage_path('app/' . $this->importedfile->path));
+        $import = new ProductsImport($this->importedfile->id);
+        Excel::import($import, storage_path('app/' . $this->importedfile->path));
+        $import->finalizeImport();
     }
 }

@@ -48,7 +48,7 @@ class InvTicketsModalPrint extends Modal
         $this->mode = 'insert';
         $this->title = 'Genera Tagliandini Magazzino';
         $this->invSession = InventorySession::find($invSession_id);
-        $this->list_warehouses = Warehouse::all();
+        $this->list_warehouses = Warehouse::enabled()->get();
         $this->inventory_session_id = $invSession_id;
         $this->warehouse_id = $this->list_warehouses->first()->id ?? 0;
         $this->findInvSessionWarehouses();

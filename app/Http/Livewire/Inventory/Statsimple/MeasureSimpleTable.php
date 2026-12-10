@@ -91,7 +91,7 @@ class MeasureSimpleTable extends DataTableComponent
                 ->sortable()
                 ->searchable(),
             Column::make("Ubicazione", "ubication")
-                ->deselected()
+                // ->deselected()
                 ->sortable()
                 ->searchable(),
             Column::make("U.M.", "product.unit")
@@ -123,7 +123,7 @@ class MeasureSimpleTable extends DataTableComponent
 
     public function filters(): array
     {
-        $magCollect = Warehouse::get()->toArray();
+        $magCollect = Warehouse::enabled()->get()->toArray();
         $magCollectPluck = Arr::pluck($magCollect, 'code', 'id');
         $magList = ['' => 'Tutti'];
         foreach ($magCollectPluck as $key => $value) {

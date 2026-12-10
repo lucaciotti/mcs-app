@@ -14,6 +14,7 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property string $code
  * @property string|null $description
  * @property string $unit
+ * @property bool $enabled
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
  * @property-read \Illuminate\Database\Eloquent\Collection<int, \OwenIt\Auditing\Models\Audit> $audits
@@ -41,6 +42,10 @@ class Product extends Model implements Auditable
     use HasFactory;
 
     protected $guarded = ['id', 'created_at', 'updated_at'];
+
+    protected $casts = [
+        'enabled' => 'boolean',
+    ];
 
     public function stocks(): HasMany
     {

@@ -30,6 +30,11 @@ class WarehousesImport implements ToCollection, WithStartRow, SkipsEmptyRows, Wi
     protected $rowNum = 1;
     protected $rules = [];
 
+    /**
+     * Codici magazzino trovati nel file Excel (accumulati tra i chunk).
+     */
+    protected array $seenWarehouseCodes = [];
+
     public function __construct($id)
     {
         $this->importedfile = WarehouseImportFile::find($id);
@@ -46,8 +51,15 @@ class WarehousesImport implements ToCollection, WithStartRow, SkipsEmptyRows, Wi
             if (!$warehouse) {
                 $warehouse = Warehouse::create([
                     'code' => $codMag,
-                    'description' => $descrMag
+                    'description' => $descrMag,
+                    'enabled' => true
                 ]);
+            } else if (!$warehouse->enabled) {
+                $warehouse->enabled = true;
+                $warehouse->save();
+            }
+            if (!empty($codMag)) {
+                $this->seenWarehouseCodes[] = $codMag;
             }
             if (!Ubication::where('code', $codUbi)->exists()) {
                 Ubication::create([
@@ -58,6 +70,47 @@ class WarehousesImport implements ToCollection, WithStartRow, SkipsEmptyRows, Wi
             }
         }
     }
+    /**
+     * Da chiamare al termine di Excel::import().
+     * Disabilita tutti i magazzini NON presenti nel file Excel; quelli presenti
+     * sono già stati riabilitati in collection().
+     *
+     * Nota: WarehousesImport non implementa ShouldQueue, quindi collection() gira
+     * in-process sullo stesso oggetto e $seenWarehouseCodes è popolato qui.
+     */
+    public function finalizeImport(): void
+    {
+        try {
+            if (!empty($this->seenWarehouseCodes)) {
+                Warehouse::whereNotIn('code', $this->seenWarehouseCodes)
+                    ->update(['enabled' => false]);
+            }
+            $this->notifyResult(
+                'Import Magazzini completato',
+                'Magazzini aggiornati. I magazzini non presenti nel file Excel sono stati disabilitati.',
+                'info'
+            );
+        } catch (\Throwable $th) {
+            report($th);
+            $this->notifyResult('Import Magazzini - errore', 'Errore: [' . $th->getMessage() . ']', 'error');
+        }
+    }
+
+    private function notifyResult(string $title, string $body, string $level): void
+    {
+        try {
+            $userId = optional($this->importedfile->userCreated())->id;
+            $notifyUsers = User::whereHas('roles', fn ($query) => $query->where('name', 'admin'))
+                ->orWhere('id', $userId)
+                ->get();
+            foreach ($notifyUsers as $user) {
+                Notification::send($user, new DefaultMessageNotify($title, $body, '#', $level));
+            }
+        } catch (\Throwable $th) {
+            report($th);
+        }
+    }
+
     public function onError(\Throwable $th)
     {
         report($th);

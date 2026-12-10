@@ -40,6 +40,8 @@ class WarehouseJobImport implements ShouldQueue
         Log::info('Import Warehouse FileExcelRow Job Started');
         $this->importedfile->status = 'Processing';
         $this->importedfile->save();
-        Excel::import(new WarehousesImport($this->importedfile->id), storage_path('app/' . $this->importedfile->path));
+        $import = new WarehousesImport($this->importedfile->id);
+        Excel::import($import, storage_path('app/' . $this->importedfile->path));
+        $import->finalizeImport();
     }
 }

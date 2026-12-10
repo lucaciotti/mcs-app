@@ -4,9 +4,12 @@ namespace App\Http\Livewire\Products;
 
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
+use Rappasoft\LaravelLivewireTables\Views\Filters\SelectFilter;
 use Illuminate\Database\Eloquent\Builder;
 use App\Models\Product;
+use Auth;
 use Illuminate\Support\Facades\Session;
+use Log;
 
 class ProductsTable extends DataTableComponent
 {
@@ -89,12 +92,80 @@ class ProductsTable extends DataTableComponent
             Column::make("Barcode", "barcode")
             ->searchable()
                 ->sortable(),
+            Column::make("Stato", "enabled")
+                ->label(
+                    fn($row, Column $column) => $row->enabled
+                        ? '<span class="badge badge-success">Abilitato</span>'
+                        : '<span class="badge badge-danger">Disabilitato</span>'
+                )
+                ->html()
+                ->sortable(),
             Column::make("Dt.Modifica", "updated_at")
                 ->format(
                     fn ($value, $row, Column $column) => '<span class="fa fa-history pr-1"></span>' . $value->format('d-m-Y')
                 )->html()
                 ->sortable(),
         ];
+    }
+
+    public function filters(): array
+    {
+        return [
+            SelectFilter::make('Stato')
+                ->options([
+                    '' => 'Tutti',
+                    'yes' => 'Solo abilitati',
+                    'no' => 'Solo disabilitati',
+                ])
+                ->filter(function (Builder $builder, string $value) {
+                    if ($value === 'yes') {
+                        $builder->where('products.enabled', true);
+                    } elseif ($value === 'no') {
+                        $builder->where('products.enabled', false);
+                    }
+                }),
+        ];
+    }
+
+    public function bulkActions(): array
+    {
+        $actions = [];
+        if ($this->canManage()) {
+            $actions = [
+                'enableRows' => 'Abilita selezionati',
+                'disableRows' => 'Disabilita selezionati',
+            ];
+        }
+
+        return $actions;
+    }
+
+    private function canManage(): bool
+    {
+        $user = Auth::user();
+        return $user && ($user->hasRole('admin') || $user->hasRole('manager'));
+    }
+
+    public function enableRows(): void
+    {
+        if (!$this->canManage()) {
+            return;
+        }
+        Product::whereIn('id', $this->getSelected())->update(['enabled' => true]);
+        Log::info('Products bulk enabled', ['ids' => $this->getSelected(), 'by' => Auth::id()]);
+        $this->clearSelected();
+        $this->emit('refreshDatatable');
+    }
+
+    public function disableRows(): void
+    {
+        if (!$this->canManage()) {
+            return;
+        }
+        Product::whereIn('id', $this->getSelected())->update(['enabled' => false]);
+        Log::info('Products bulk disabled', ['ids' => $this->getSelected(), 'by' => Auth::id()]);
+        $this->clearSelected();
+        $this->emit('refreshDatatable');
     }
 
     public function getStock($row)

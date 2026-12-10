@@ -62,7 +62,7 @@ class ProductsImport implements ToCollection, WithStartRow, WithChunkReading, Sk
             $barcode = $row[6];
 
             // $year = (new DateTime())->format('Y');
-            $year = 2025;
+            $year = 2026;
 
             // if($codMag==''){
             //     $codMag = '00';

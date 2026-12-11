@@ -8,6 +8,9 @@
 .env.backup
 .env.production
 .phpunit.result.cache
+
+# Dump del database: contengono dati reali, non vanno versionati
+/database/dumps
 Homestead.json
 Homestead.yaml
 auth.json

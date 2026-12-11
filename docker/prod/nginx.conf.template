@@ -1,0 +1,64 @@
+# MCSlide WMS — nginx di produzione (dietro nginx proxy manager, che fa il TLS).
+server {
+    listen 80;
+    server_name ${NGINX_SERVER_NAME};
+
+    root /var/www/public;
+    index index.php index.html;
+
+    charset utf-8;
+    client_max_body_size 64m;
+
+    access_log /dev/stdout;
+    error_log  /dev/stderr;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    # Health endpoint per nginx proxy manager / uptime monitor.
+    location = /healthz { access_log off; return 200 "ok\n"; }
+
+    error_page 404 /index.php;
+
+    location ~ \.php$ {
+        fastcgi_pass php-fpm:9000;
+        fastcgi_index index.php;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+        # `fastcgi_params` imposta HTTP_HOST = $host e perde la porta: dietro un
+        # proxy su porta non standard Laravel genererebbe URL sbagliati.
+        fastcgi_param HTTP_HOST $http_host;
+
+        # Header del proxy TLS. `include fastcgi_params` NON li inoltra: vanno
+        # dichiarati a mano, altrimenti Laravel vede solo http ed emette asset,
+        # manifest e service worker come http:// (Mixed Content bloccato).
+        # Misurato: senza header -> scheme=http secure=false; con header ->
+        # scheme=https secure=true.
+        #
+        # NOTA: X-Forwarded-HOST e X-Forwarded-PREFIX NON vengono emessi di
+        # proposito. `fastcgi_param` scrive il parametro anche quando la
+        # variabile e' vuota, e un X-Forwarded-Host vuoto fa diventare la radice
+        # dell'URL "https:/" (redirect rotti). Laravel ricava l'host da HTTP_HOST.
+        fastcgi_param HTTP_X_FORWARDED_PROTO $http_x_forwarded_proto;
+        fastcgi_param HTTP_X_FORWARDED_PORT  $http_x_forwarded_port;
+        fastcgi_param HTTP_X_FORWARDED_FOR   $proxy_add_x_forwarded_for;
+
+        fastcgi_read_timeout 300;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    location ~ /\.ht { deny all; }
+
+    # Asset statici (hash Vite) + pubblicati dai vendor.
+    location ~* \.(?:css|js|woff2?|ttf|eot|svg|png|jpe?g|gif|ico)$ {
+        expires 30d;
+        access_log off;
+        add_header Cache-Control "public";
+        try_files $uri /index.php?$query_string;
+    }
+}

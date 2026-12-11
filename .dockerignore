@@ -1,0 +1,36 @@
+# Contesto di build: NON copiare roba che ricostruiamo o che e' runtime.
+.git
+.github
+.gitignore
+
+# Segreti
+.env
+.env.*
+env.production.example
+
+# Rigenerati nell'immagine
+node_modules
+vendor
+
+# Runtime (volumi)
+storage/app/livewire-tmp/*
+storage/app/warehouse_import_file/*
+storage/app/public/*
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/logs/*
+database/*.sqlite
+database/backups
+database/dumps
+
+# Ambiente di sviluppo / tooling
+tests
+.context
+.pi
+.ruff_cache
+.vscode
+.idea
+*.log
+docker-compose.yml
+docker-compose.yml.bak

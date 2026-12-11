@@ -1,0 +1,184 @@
+# MCSlide WMS — stack di PRODUZIONE (server interno / VPS).
+#   ./build.sh          → build + avvio + migrazioni + verifica
+#
+# Servizi:
+#   web       → nginx (WEB_PORT, default 8090). Davanti: nginx proxy manager.
+#   php-fpm   → app Laravel; UNICO servizio che applica le migrazioni.
+#   worker    → coda `importFiles` (import Excel prodotti/magazzini).
+#   scheduler → php artisan schedule:work.
+#   db        → MySQL 8 (DB_HOST_PORT, default 3307; la 3306 e' gia' occupata).
+#   redis     → cache + sessioni.
+#   backup    → dump giornaliero del DB nel volume `mcs-backups`.
+#
+# Non serve lanciare docker compose a mano: `./build.sh` crea al primo giro
+# `.env.production` (APP_KEY e DB_PASSWORD casuali) e poi fa tutto.
+# Per i comandi diretti, l'invocazione completa e':
+#   docker compose --env-file .env.production -f compose.prod.yml <comando>
+---
+name: mcslide-prod
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/prod/nginx.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8090}:80"
+    environment:
+      NGINX_SERVER_NAME: "${APP_DOMAIN:-_}"
+    # Serve `public/` (asset + index.php) dal volume condiviso con php-fpm.
+    volumes:
+      - mcs-public:/var/www/public:ro
+    depends_on:
+      php-fpm:
+        condition: service_healthy
+    networks: [mcs]
+
+  php-fpm:
+    build:
+      context: .
+      dockerfile: docker/prod/Dockerfile
+    image: mcslide/prod
+    restart: unless-stopped
+    env_file: [.env.production]
+    volumes:
+      - mcs-public:/var/www/public
+      - mcs-storage:/var/www/storage
+    healthcheck:
+      # healthy quando php-fpm risponde sul socket 9000.
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9000"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # L'entrypoint fa attesa DB + migrate + cache prima di avviare php-fpm:
+      # senza start_period i primi check falliscono.
+      start_period: 90s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [mcs]
+
+  worker:
+    image: mcslide/prod
+    restart: unless-stopped
+    command: >
+      php artisan queue:work --sleep=1 --tries=3
+      --max-time=3600 --timeout=300
+      --queue=importFiles,default
+    environment:
+      # Migrazioni e cache le fa solo php-fpm: worker condivide l'immagine
+      # (e quindi l'entrypoint), ma non deve riapplicarle.
+      RUN_MIGRATIONS: "0"
+      WAIT_FOR_DB: "1"
+    env_file: [.env.production]
+    volumes:
+      - mcs-storage:/var/www/storage
+    depends_on:
+      php-fpm:
+        condition: service_started
+    networks: [mcs]
+
+  scheduler:
+    image: mcslide/prod
+    restart: unless-stopped
+    command: php artisan schedule:work
+    environment:
+      RUN_MIGRATIONS: "0"
+    env_file: [.env.production]
+    volumes:
+      - mcs-storage:/var/www/storage
+    depends_on:
+      php-fpm:
+        condition: service_started
+    networks: [mcs]
+
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: "${DB_DATABASE:-mcslide}"
+      MYSQL_USER: "${DB_USERNAME:-mcslide}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD obbligatoria}"
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD obbligatoria}"
+    ports:
+      # Solo per la fase di ripristino, in ascolto su 127.0.0.1 (non su tutte
+      # le interfacce). A ripristino finito puoi commentare questa voce.
+      # DB_HOST_PORT (porta host) e' volutamente diverso da DB_PORT (3306,
+      # porta interna usata dall'app).
+      - "127.0.0.1:${DB_HOST_PORT:-3307}:3306"
+    volumes:
+      - mcs-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks: [mcs]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - mcs-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [mcs]
+
+  # Backup: dump giornaliero del DB in `mcs-backups` (mantiene 14 giorni).
+  # Sincronizza poi il volume fuori dalla macchina (rsync/S3): un backup che
+  # vive solo sul server non e' un backup.
+  # Il comando e' in forma lista (`|`): in uno scalare ripiegato (`>`) la shell
+  # spezza il comando. `$$` evita l'interpolazione di compose e lascia la
+  # variabile alla shell.
+  backup:
+    image: mysql:8.0
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          ret=0
+          ts=$$(date +%Y%m%d-%H%M)
+          mysqldump -h db -u root -p"$$MYSQL_ROOT_PASSWORD" \
+            --single-transaction --quick --routines --triggers \
+            "$$MYSQL_DATABASE" > "/backups/mcslide-$$ts.sql" || ret=$$?
+          if [ "$$ret" -eq 0 ]; then
+            echo "[backup] ok /backups/mcslide-$$ts.sql"
+          else
+            echo "[backup] FALLITO (exit $$ret)" >&2
+            rm -f "/backups/mcslide-$$ts.sql"
+          fi
+          find /backups -name '*.sql' -mtime +14 -delete
+          sleep 86400
+        done
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD obbligatoria}"
+      MYSQL_DATABASE: "${DB_DATABASE:-mcslide}"
+    volumes:
+      - mcs-backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [mcs]
+
+networks:
+  mcs:
+    driver: bridge
+
+volumes:
+  mcs-public:
+  mcs-storage:
+  mcs-mysql:
+  mcs-redis:
+  mcs-backups:

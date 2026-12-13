@@ -103,6 +103,14 @@ class Content extends DynamicContent
         // SESSIONE MAGAZZINO + REPARTO
         $this->warehouses = Warehouse::enabled()->get();
         $this->warehouse_id = Session::get('inventory.session.warehouse_id');
+        // se il magazzino in sessione e' stato nel frattempo disabilitato, va scartato
+        // (altrimenti il select resta vuoto e la blade esplode su ->code)
+        if ($this->warehouse_id && !$this->warehouses->contains('id', (int) $this->warehouse_id)) {
+            $this->warehouse_id = null;
+            $this->warehouse_type_id = null;
+            Session::forget('inventory.session.warehouse_id');
+            Session::forget('inventory.session.warehouse_type_id');
+        }
         if($this->warehouse_id){
             $this->updatedWarehouseId();
         }
@@ -128,7 +136,9 @@ class Content extends DynamicContent
 
     public function updatedCodProd()
     {
-        $records = Product::where('code', $this->codProd)->orWhere('barcode', $this->codProd)->get();
+        $records = Product::enabled()->where(function ($q) {
+            $q->where('code', $this->codProd)->orWhere('barcode', $this->codProd);
+        })->get();
         if (!$records || $records->count()!=1) {
             $this->addError('codProd', 'Il Prodotto NON è valido!');
             return;
@@ -183,14 +193,17 @@ class Content extends DynamicContent
 
     public function searchListArt()
     {
-        $this->listProds = Product::where('code', 'like', $this->search . '%')
-            ->orWhere('description', 'like', '%' . $this->search . '%')
-            ->orWhere('barcode', 'like', '%' . $this->search . '%')
+        $this->listProds = Product::enabled()
+            ->where(function ($q) {
+                $q->where('code', 'like', $this->search . '%')
+                    ->orWhere('description', 'like', '%' . $this->search . '%')
+                    ->orWhere('barcode', 'like', '%' . $this->search . '%');
+            })
             ->get()->toArray();
     }
 
     public function selectedProd($code){
-        $this->product = Product::where('code', $code)->first();
+        $this->product = Product::enabled()->where('code', $code)->first();
         if (!$this->product) {
             $this->addError('codProd', 'Il Prodotto NON è valido!');
             return;

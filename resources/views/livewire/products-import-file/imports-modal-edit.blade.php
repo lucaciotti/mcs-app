@@ -7,6 +7,14 @@
     <div class="modal-body">
 
         <div class="form-group">
+            <label for="stock_year">Anno Giacenza</label>
+            <input id="stock_year" type="number" min="2000" max="2100" step="1"
+                class="form-control" wire:model.lazy="stock_year">
+            @error('stock_year') <span class="text-danger">{{ $message }}</span> @enderror
+            <small class="form-text text-muted">Anno su cui vengono scritte le giacenze del file.</small>
+        </div>
+
+        <div class="form-group">
             <label for="file">Carica Excel</label>
             <input id="file" type="file" class="btn btn-default w-100" wire:model.lazy="file">
             @error('file') <span class="text-danger">{{ $message }}</span> @enderror

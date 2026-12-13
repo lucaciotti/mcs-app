@@ -20,6 +20,13 @@ class ImportedFilesTable extends DataTableComponent
         return [
             Column::make("Id", "id")
                 ->sortable(),
+            Column::make("File", "filename")
+                ->sortable()
+                ->searchable(),
+            Column::make("Anno Giac.", "stock_year")
+                ->sortable(),
+            Column::make("Stato", "status")
+                ->sortable(),
             Column::make("Created at", "created_at")
                 ->sortable(),
             Column::make("Updated at", "updated_at")

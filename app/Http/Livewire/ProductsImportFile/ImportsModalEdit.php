@@ -28,12 +28,22 @@ class ImportsModalEdit extends Modal
     public $filename = '';
     public $file_placeolder = 'Carica file excel...';
 
+    /**
+     * Anno di giacenza su cui importare gli stock.
+     */
+    public $stock_year;
 
     protected $rules = [
         'file' => 'required',
         'file_extension' => 'required|in:xlsx,xls',
         'filename' => 'required',
+        'stock_year' => 'required|integer|min:2000|max:2100',
     ];
+
+    public function mount()
+    {
+        $this->stock_year = (int) date('Y');
+    }
 
     public function render()
     {
@@ -65,7 +75,8 @@ class ImportsModalEdit extends Modal
         $extradata = [
             'status' => 'File Caricato',
             'path' => $this->path,
-            'date_upload' => new DateTime()
+            'date_upload' => new DateTime(),
+            'stock_year' => (int) $validatedData['stock_year'],
         ];
         $importFile = ProductImportFile::create(array_merge($validatedData, $extradata));
 
@@ -74,7 +85,8 @@ class ImportsModalEdit extends Modal
 
         Notification::send(Auth::user(), new DefaultMessageNotify(
             $title = 'Import Prodotti',
-            $body = 'Avviato processo di Importazione da file ' . $validatedData['filename'],
+            $body = 'Avviato processo di Importazione da file ' . $validatedData['filename']
+                . ' - giacenze anno ' . $validatedData['stock_year'],
             $link = '#',
             $level = 'info'
         ));

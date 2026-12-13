@@ -104,7 +104,7 @@ class Content extends DynamicContent
 
     public function updatedCodProd()
     {
-        $this->product = Product::where('code', $this->codProd)->first();
+        $this->product = Product::enabled()->where('code', $this->codProd)->first();
         if (!$this->product) {
             $this->addError('codProd', 'Il Prodotto NON è valido!');
             return;

@@ -92,9 +92,11 @@ class ProductsTable extends DataTableComponent
             Column::make("Barcode", "barcode")
             ->searchable()
                 ->sortable(),
+            // NB: ->label() azzera from/field, quindi la colonna non finisce nella SELECT
+            // e $row->enabled sarebbe sempre null. ->format() mantiene il campo selezionato.
             Column::make("Stato", "enabled")
-                ->label(
-                    fn($row, Column $column) => $row->enabled
+                ->format(
+                    fn($value, $row, Column $column) => $value
                         ? '<span class="badge badge-success">Abilitato</span>'
                         : '<span class="badge badge-danger">Disabilitato</span>'
                 )

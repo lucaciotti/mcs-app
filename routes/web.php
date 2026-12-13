@@ -29,6 +29,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
 
     Route::get('/products', [App\Http\Controllers\ProductsController::class, 'index'])->name('products');
+    Route::get('/products/export-proforma', [App\Http\Controllers\ProductsController::class, 'exportProforma'])->name('products_export_proforma');
     Route::get('/warehouses', [App\Http\Controllers\WarehouseController::class, 'index'])->name('warehouses');
     Route::get('/warehouses/{id}/ubications', [App\Http\Controllers\WarehouseController::class, 'indexUbic'])->name('ubications');
     Route::get('/warehouses/{id}/types', [App\Http\Controllers\WarehouseController::class, 'indexType'])->name('types');

@@ -34,6 +34,11 @@ class ProductsImport implements ToCollection, WithStartRow, WithChunkReading, Sk
     protected $rules = [];
 
     /**
+     * Anno di giacenza su cui scrivere gli stock (default: anno corrente).
+     */
+    protected int $stockYear;
+
+    /**
      * Codici prodotto trovati nel file Excel (accumulati tra i chunk).
      */
     protected array $seenProductCodes = [];
@@ -41,6 +46,9 @@ class ProductsImport implements ToCollection, WithStartRow, WithChunkReading, Sk
     public function __construct($id)
     {
         $this->importedfile = ProductImportFile::find($id);
+        // L'anno arriva dal form di import (colonna stock_year).
+        // Fallback: anno corrente, poi 2026 per i file caricati prima della migrazione.
+        $this->stockYear = (int) ($this->importedfile->stock_year ?: date('Y') ?: 2026);
     }
 
     public function collection(Collection $rows)
@@ -62,7 +70,7 @@ class ProductsImport implements ToCollection, WithStartRow, WithChunkReading, Sk
             $barcode = $row[6];
 
             // $year = (new DateTime())->format('Y');
-            $year = 2026;
+            $year = $this->stockYear;
 
             // if($codMag==''){
             //     $codMag = '00';

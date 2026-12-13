@@ -17,7 +17,7 @@ class ProductsJobImport implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    private ProductImportFile $importedfile;
+    private $importedfile;
 
     /**
      * Create a new job instance.

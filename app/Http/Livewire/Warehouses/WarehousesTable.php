@@ -93,9 +93,11 @@ class WarehousesTable extends DataTableComponent
             Column::make("Descrizione", "description")
             ->sortable()
                 ->searchable(),
+            // NB: ->label() azzera from/field, quindi la colonna non finisce nella SELECT
+            // e $row->enabled sarebbe sempre null. ->format() mantiene il campo selezionato.
             Column::make("Stato", "enabled")
-                ->label(
-                    fn($row, Column $column) => $row->enabled
+                ->format(
+                    fn($value, $row, Column $column) => $value
                         ? '<span class="badge badge-success">Abilitato</span>'
                         : '<span class="badge badge-danger">Disabilitato</span>'
                 )

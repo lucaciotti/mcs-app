@@ -5,6 +5,8 @@ namespace App\Http\Livewire\Sys\User;
 use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
 use App\Models\User;
+use Auth;
+use Log;
 use Rappasoft\LaravelLivewireTables\Views\Columns\ButtonGroupColumn;
 use Rappasoft\LaravelLivewireTables\Views\Columns\LinkColumn;
 
@@ -27,6 +29,11 @@ class UserTable extends DataTableComponent
                     return [
                         'default' => false,
                         'style' => 'width:20%;'
+                    ];
+                }
+                if ($column->getTitle() == "Stato") {
+                    return [
+                        'class' => 'text-center',
                     ];
                 }
                 if ($column->getTitle() == "Dt.Modifica") {
@@ -52,6 +59,15 @@ class UserTable extends DataTableComponent
                 ->label(
                     fn ($row, Column $column) => $this->getRoleUser($row, $column)
                 ),
+            // NON usare label() qui: azzera field e la colonna non viene selezionata
+            // (stesso bug corretto su products/warehouses).
+            Column::make("Stato", "enabled")
+                ->format(
+                    fn ($value, $row, Column $column) => $value
+                        ? '<span class="badge badge-success">Abilitato</span>'
+                        : '<span class="badge badge-danger">Disabilitato</span>'
+                )->html()
+                ->sortable(),
             Column::make("Dt.Modifica", "updated_at")
                 ->format(
                     fn ($value, $row, Column $column) => '<span class="fa fa-history pr-1"></span>' . $value->format('d-m-Y')
@@ -85,5 +101,62 @@ class UserTable extends DataTableComponent
     public function getRoleUser($row, $column)
     {
         return $row->roles->first()->display_name ?? '';
+    }
+
+    /**
+     * Solo un admin puo' abilitare / disabilitare utenti.
+     */
+    private function canManage(): bool
+    {
+        return Auth::check() && Auth::user()->hasRole('admin');
+    }
+
+    public function bulkActions(): array
+    {
+        if (!$this->canManage()) {
+            return [];
+        }
+
+        return [
+            'enableRows' => 'Abilita selezionati',
+            'disableRows' => 'Disabilita selezionati',
+        ];
+    }
+
+    public function enableRows(): void
+    {
+        $this->setEnabled(true);
+    }
+
+    public function disableRows(): void
+    {
+        $this->setEnabled(false);
+    }
+
+    private function setEnabled(bool $enabled): void
+    {
+        if (!$this->canManage()) {
+            return;
+        }
+
+        $ids = $this->getSelected();
+        if (empty($ids)) {
+            return;
+        }
+
+        // Un admin non puo' disabilitare se stesso.
+        if (!$enabled) {
+            $ids = array_values(array_diff($ids, [(string) Auth::user()->id]));
+            if (empty($ids)) {
+                $this->clearSelected();
+                return;
+            }
+        }
+
+        User::whereIn('id', $ids)->update(['enabled' => $enabled]);
+        Log::info('Utenti ' . ($enabled ? 'abilitati' : 'disabilitati') . ': ' . implode(',', $ids) . ' da ' . Auth::user()->name);
+
+        $this->clearSelected();
+        $this->emit('refreshDatatable');
     }
 }

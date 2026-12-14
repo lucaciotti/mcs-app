@@ -26,6 +26,13 @@
                     onclick="Livewire.emit('modal.open', 'sys.user.user-modal-edit');">
                     <span class="fa fa-edit"></span> Crea nuovo utente
                 </button>
+
+                @if (Auth::user()->hasRole('admin'))
+                <button class="btn btn-outline-danger btn-block"
+                    onclick="Livewire.emit('modal.open', 'sys.user.user-bulk-password');">
+                    <span class="fa fa-key"></span> Password unica utenti "User"
+                </button>
+                @endif
             </div>
         </div>
     </x-slot:extraContent>

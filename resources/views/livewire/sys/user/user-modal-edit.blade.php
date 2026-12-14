@@ -17,6 +17,24 @@
             @endforeach
         </x-adminlte-select>
 
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="new-password"
+                class="form-control @error('password') is-invalid @enderror"
+                placeholder="{{ $mode == 'edit' ? 'Lasciare vuoto per non modificarla' : 'Vuoto = invito via email' }}"
+                wire:model.lazy="password">
+            @error('password') <span class="text-danger">{{ $message }}</span> @enderror
+            <small class="form-text text-muted">
+                Minimo 8 caratteri. Se vuota l'utente riceve una mail di invito per impostarla.
+            </small>
+        </div>
+
+        <div class="form-check">
+            <input class="form-check-input" id="enabled" type="checkbox" wire:model.lazy="enabled">
+            <label class="form-check-label" for="enabled"><strong>Utente abilitato</strong></label>
+            @error('enabled') <span class="text-danger">{{ $message }}</span> @enderror
+        </div>
+
     </div>
 
     <x-slot name="buttons">

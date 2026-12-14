@@ -28,32 +28,40 @@ class UserModalEdit extends Modal
     public $email;
     public $role_name;
 
+    /**
+     * Password impostata dall'admin. Se vuota l'utente riceve l'invito via mail.
+     */
+    public $password;
+
+    /**
+     * Utente abilitato / disabilitato.
+     */
+    public $enabled = true;
+
     public $user;
     public $roles;
 
     protected function rules()
     {
-        if ($this->mode == 'edit') {
-            return [
-                'name' => 'required|unique:users,name,' . $this->user_id,
-                'email' => 'required|email|unique:users,name,' . $this->user_id,
-                'role_name' => 'required',
-            ];
-        } else {
-            return [
-                'name' => 'required|unique:users,name',
-                'email' => 'required|email|unique:users,name',
-                'role_name' => 'required',
-            ];
-        }
+        $ignoreId = $this->mode == 'edit' ? ',' . $this->user_id : '';
+
+        return [
+            'name' => 'required|unique:users,name' . $ignoreId,
+            'email' => 'required|email|unique:users,email' . $ignoreId,
+            'role_name' => 'required',
+            'password' => 'nullable|string|min:8',
+            'enabled' => 'boolean',
+        ];
     }
 
     protected $messages = [
         'name.required' => 'Nome obbligatorio!',
         'name.unique' => 'Nome già registrato per altro utente',
         'email.required' => 'eMail obbligatorio!',
+        'email.email' => 'eMail non valida!',
         'email.unique' => 'eMail già registrato per altro utente',
         'role_name.required' => 'Ruolo Utente obbligatoria!',
+        'password.min' => 'La password deve contenere almeno 8 caratteri',
     ];
 
     public function mount($user_id=null)
@@ -68,6 +76,7 @@ class UserModalEdit extends Modal
             $this->name = $this->user->name;
             $this->email = $this->user->email;
             $this->role_name = $this->user->roles->first()->name ?? '';
+            $this->enabled = (bool) $this->user->enabled;
 
             $this->title = 'Modifica Utente [' . $this->user->name . ']';
         }
@@ -87,15 +96,30 @@ class UserModalEdit extends Modal
 
     public function save() {
         $validatedData = $this->validate();
+
+        // La password non e' mai vuota nel DB: se non indicata dall'admin
+        // si genera un valore casuale e si manda l'invito via mail.
+        $plainPassword = $validatedData['password'] ?? null;
+        unset($validatedData['password']);
+
         if (empty($this->user)) {
-            $data = [
-                'password' => Hash::make(Str::random(32)),
-            ];
-            $this->user = User::create(array_merge($validatedData, $data));
+            $this->user = User::create(array_merge($validatedData, [
+                'password' => Hash::make($plainPassword ?: Str::random(32)),
+            ]));
             $this->user->roles()->detach();
             $this->user->attachRole($this->role_name);
             $this->user->save();
-            
+
+            // Se l'admin ha gia' impostato la password non serve l'invito.
+            if (!empty($plainPassword)) {
+                $this->close(
+                    andEmit: [
+                        'refreshDatatable'
+                    ]
+                );
+                return;
+            }
+
             $token = Password::getRepository()->create($this->user);
             // $mail = (new InviteUser($token, $user->id))->onQueue('emails');
             try{
@@ -116,11 +140,14 @@ class UserModalEdit extends Modal
                 ));
             }
         } else {
+            if (!empty($plainPassword)) {
+                $validatedData['password'] = Hash::make($plainPassword);
+            }
             $this->user->update($validatedData);
             $this->user->roles()->detach();
             $this->user->attachRole($this->role_name);
             $this->user->save();
-        }    
+        }
 
         $this->close(
             andEmit: [

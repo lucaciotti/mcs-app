@@ -29,7 +29,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
 
     Route::get('/products', [App\Http\Controllers\ProductsController::class, 'index'])->name('products');
-    Route::get('/products/export-proforma', [App\Http\Controllers\ProductsController::class, 'exportProforma'])->name('products_export_proforma');
+    Route::get('/products/export-proforma', [App\Http\Controllers\ProductsController::class, 'exportProforma'])->name('products_export_proforma')->middleware('license.export');
     Route::get('/warehouses', [App\Http\Controllers\WarehouseController::class, 'index'])->name('warehouses');
     Route::get('/warehouses/{id}/ubications', [App\Http\Controllers\WarehouseController::class, 'indexUbic'])->name('ubications');
     Route::get('/warehouses/{id}/types', [App\Http\Controllers\WarehouseController::class, 'indexType'])->name('types');
@@ -44,10 +44,13 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/inventory/stats_simple/{id?}', [App\Http\Controllers\InventoryController::class, 'invStatsSimple'])->name('inventory_stats_simple');
     Route::get('/inventory/stats_simple_detailed/{id?}', [App\Http\Controllers\InventoryController::class, 'invStatsSimpleDetailed'])->name('inventory_stats_simple_detailed');
     Route::get('/inventory/stats_simple_detailed_giac/{id?}', [App\Http\Controllers\InventoryController::class, 'invStatsSimpleDetailedGiac'])->name('inventory_stats_simple_detailed_giac');
-    Route::get('/inventory/exportxls_simple_total', [App\Http\Controllers\InventoryController::class, 'exportXlsSimpleTotal'])->name('exportxls_simple_total');
-    Route::get('/inventory/exportxls_simple', [App\Http\Controllers\InventoryController::class, 'exportXlsSimple'])->name('exportxls_simple');
-    Route::get('/inventory/exportcsv_simple', [App\Http\Controllers\InventoryController::class, 'exportCsvNoUbiSimple'])->name('exportcsv_simple');
-    Route::get('/inventory/exportstockinv', [App\Http\Controllers\InventoryController::class, 'exportXlsStockInv'])->name('exportstockinv');
+    // Esportazioni: disponibili solo con licenza attiva per l'anno in corso.
+    Route::middleware('license.export')->group(function () {
+        Route::get('/inventory/exportxls_simple_total', [App\Http\Controllers\InventoryController::class, 'exportXlsSimpleTotal'])->name('exportxls_simple_total');
+        Route::get('/inventory/exportxls_simple', [App\Http\Controllers\InventoryController::class, 'exportXlsSimple'])->name('exportxls_simple');
+        Route::get('/inventory/exportcsv_simple', [App\Http\Controllers\InventoryController::class, 'exportCsvNoUbiSimple'])->name('exportcsv_simple');
+        Route::get('/inventory/exportstockinv', [App\Http\Controllers\InventoryController::class, 'exportXlsStockInv'])->name('exportstockinv');
+    });
 });
 
 Route::name('user::')->group(function () {

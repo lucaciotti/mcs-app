@@ -14,6 +14,8 @@
 #   ./build.sh logs [svc]   segue i log
 #   ./build.sh ps           stato dei container
 #   ./build.sh migrate      riesegue le migrazioni a mano
+#   ./build.sh license      gestisce la licenza delle esportazioni (anno corrente)
+#   ./build.sh license on [anno] | off | status
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -70,6 +72,105 @@ else
 fi
 
 # --------------------------------------------------------------------------
+# 1b. licenza esportazioni (EXPORT_LICENSE_ENABLED / EXPORT_LICENSE_YEAR)
+# --------------------------------------------------------------------------
+# Scrive o aggiorna una chiave dentro $ENV_FILE senza duplicarla.
+set_env_var() {
+    local key="$1" value="$2"
+    if grep -q "^${key}=" "$ENV_FILE"; then
+        sed -i "s|^${key}=.*|${key}=${value}|" "$ENV_FILE"
+    else
+        printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
+    fi
+}
+
+read_env_var() {
+    local key="$1"
+    grep "^${key}=" "$ENV_FILE" 2>/dev/null | tail -1 | cut -d= -f2- || true
+}
+
+# Le variabili arrivano ai container via env_file: serve ricrearli.
+reload_app_config() {
+    if "${COMPOSE[@]}" ps -q php-fpm >/dev/null 2>&1 && [ -n "$("${COMPOSE[@]}" ps -q php-fpm)" ]; then
+        c_info "Riavvio dei container per applicare la licenza..."
+        "${COMPOSE[@]}" up -d --force-recreate --no-deps php-fpm worker scheduler >/dev/null
+        c_ok "Container aggiornati"
+    else
+        c_info "Stack non avviato: la licenza sara' applicata al prossimo ./build.sh"
+    fi
+}
+
+license_status() {
+    local enabled year current
+    enabled="$(read_env_var EXPORT_LICENSE_ENABLED)"
+    year="$(read_env_var EXPORT_LICENSE_YEAR)"
+    current="$(date +%Y)"
+    enabled="${enabled:-false}"
+    year="${year:-$current}"
+
+    echo "  Licenza esportazioni : ${enabled}"
+    echo "  Anno licenza         : ${year}   (anno corrente: ${current})"
+    if [ "${enabled,,}" = "true" ] && [ "$year" = "$current" ]; then
+        c_ok "Esportazioni ABILITATE"
+    else
+        c_err "Esportazioni DISABILITATE"
+        if [ "${enabled,,}" = "true" ] && [ "$year" != "$current" ]; then
+            if [ "$year" -lt "$current" ]; then
+                c_info "Licenza scaduta (${year}): rinnovala con './build.sh license on ${current}'"
+            else
+                c_info "Licenza gia' emessa per il ${year}, non ancora valida: oggi serve './build.sh license on ${current}'"
+            fi
+        fi
+    fi
+
+    return 0
+}
+
+license_command() {
+    local sub="${1:-}" year
+    year="$(date +%Y)"
+
+    case "$sub" in
+    status)
+        license_status
+        ;;
+    on)
+        year="${2:-$year}"
+        set_env_var EXPORT_LICENSE_ENABLED true
+        set_env_var EXPORT_LICENSE_YEAR "$year"
+        c_ok "Licenza esportazioni attivata per l'anno ${year}"
+        license_status
+        reload_app_config
+        ;;
+    off)
+        set_env_var EXPORT_LICENSE_ENABLED false
+        c_ok "Licenza esportazioni disattivata"
+        license_status
+        reload_app_config
+        ;;
+    "")
+        echo "Stato attuale:"
+        license_status
+        echo
+        read -rp "  Abilitare le esportazioni per l'anno ${year}? [s/N]: " ans
+        if [[ "${ans,,}" =~ ^(s|si|y|yes)$ ]]; then
+            set_env_var EXPORT_LICENSE_ENABLED true
+            set_env_var EXPORT_LICENSE_YEAR "$year"
+            c_ok "Licenza esportazioni attivata per l'anno ${year}"
+        else
+            set_env_var EXPORT_LICENSE_ENABLED false
+            c_ok "Licenza esportazioni disattivata"
+        fi
+        license_status
+        reload_app_config
+        ;;
+    *)
+        die "Uso: ./build.sh license [on [anno] | off | status]"
+        ;;
+    esac
+}
+
+# --------------------------------------------------------------------------
 # 2. comandi rapidi
 # --------------------------------------------------------------------------
 ACTION="${1:-build}"
@@ -81,6 +182,11 @@ logs)
     exec "${COMPOSE[@]}" logs -f "${@:-}"
     ;;
 migrate) exec "${COMPOSE[@]}" exec php-fpm php artisan migrate --force ;;
+license)
+    shift
+    license_command "$@"
+    exit 0
+    ;;
 esac
 
 # --------------------------------------------------------------------------

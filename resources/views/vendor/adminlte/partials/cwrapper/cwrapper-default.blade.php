@@ -20,6 +20,7 @@
 
     {{-- Main Content --}}
     <div class="content">
+        @include('partials.flash')
         @hasSection('content')
             <div class="container-lg">
                 @yield('content')

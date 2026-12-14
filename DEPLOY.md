@@ -245,6 +245,13 @@ Tieni per qualche giorno il vecchio MySQL **fermo ma non disinstallato**
 ./build.sh logs php-fpm
 ./build.sh migrate
 
+# licenza esportazioni (inventario / statistiche)
+./build.sh license            # interattivo: mostra lo stato e chiede se attivare
+./build.sh license status     # solo stato
+./build.sh license on         # abilita per l'anno corrente
+./build.sh license on 2027    # abilita per un anno specifico
+./build.sh license off        # disabilita
+
 # invocazione diretta equivalente
 docker compose --env-file .env.production -f compose.prod.yml ps
 docker compose --env-file .env.production -f compose.prod.yml logs -f web
@@ -266,6 +273,42 @@ docker compose --env-file .env.production -f compose.prod.yml exec -T db \
 docker run --rm -v mcs-app_mcs-backups:/b -v "$PWD":/out alpine \
     tar czf /out/backups.tar.gz -C /b .
 ```
+
+---
+
+## 8b. Licenza delle esportazioni
+
+Le esportazioni di **inventario** (Export Xls Totali+Costo, Magazzino/Reparto,
+GESTIONALE, Prodotti in giacenza) e il **proforma prodotti** sono disponibili
+solo se la licenza è abilitata **per l'anno in corso**.
+
+Due variabili in `.env.production` (lette da `config/license.php`):
+
+```dotenv
+EXPORT_LICENSE_ENABLED=true     # false = esportazioni disabilitate
+EXPORT_LICENSE_YEAR=2026        # deve coincidere con l'anno corrente
+```
+
+Gestione con il comando dedicato (modifica il file e ricrea i container):
+
+```bash
+./build.sh license          # stato + domanda interattiva
+./build.sh license status   # solo stato
+./build.sh license on       # attiva per l'anno corrente
+./build.sh license on 2027  # attiva per un anno preciso
+./build.sh license off      # disattiva
+```
+
+Quando la licenza non è valida:
+
+- le voci di export **spariscono** dal menu bulk della tabella misurazioni;
+- il pulsante *Proforma Excel Prodotti/Giacenze* resta visibile ma riporta un
+  messaggio d'errore;
+- le route di export rispondono con un redirect e il messaggio
+  *«Licenza non abilitata per l'anno YYYY…»*, mostrato in cima alla pagina.
+
+All'inizio di ogni anno la licenza scade da sola (anno diverso) e va rinnovata
+con `./build.sh license on`.
 
 ---
 

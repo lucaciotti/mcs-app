@@ -9,6 +9,7 @@ use App\Models\InventoryMeasurement;
 use App\Models\InventorySimple;
 use App\Models\Warehouse;
 use App\Models\WarehouseType;
+use App\Support\ExportLicense;
 use Auth;
 use Illuminate\Support\Arr;
 use Rappasoft\LaravelLivewireTables\Views\Filters\SelectFilter;
@@ -186,15 +187,43 @@ class MeasureSimpleTable extends DataTableComponent
         if (Auth::user()->hasPermission('tasks-update')) {
             $actions = [
                 'deleteRows' => 'Cancella Sparata',
-                'hr1' => '---------------------------',
-                'xlsExportTot' => 'Export Xls Totali+Costo',
-                'xlsExport' => 'Export Xls Magazzino/Reparto',
-                'csvExport' => 'Export Xls GESTIONALE',
-                'xlsExportStockInv' => 'Export Xls Prodotti in giacenza (No Inv)',
             ];
+
+            // Le esportazioni compaiono solo con licenza attiva per l'anno in corso.
+            if (ExportLicense::isEnabled()) {
+                $actions += [
+                    'hr1' => '---------------------------',
+                    'xlsExportTot' => 'Export Xls Totali+Costo',
+                    'xlsExport' => 'Export Xls Magazzino/Reparto',
+                    'csvExport' => 'Export Xls GESTIONALE',
+                    'xlsExportStockInv' => 'Export Xls Prodotti in giacenza (No Inv)',
+                ];
+            }
         }
 
         return $actions;
+    }
+
+    /**
+     * Licenza esportazioni attiva per l'anno in corso?
+     */
+    public function exportLicenseEnabled(): bool
+    {
+        return ExportLicense::isEnabled();
+    }
+
+    /**
+     * Blocca l'esportazione e mostra il messaggio di licenza se non attiva.
+     */
+    private function guardExportLicense(): bool
+    {
+        if (ExportLicense::isEnabled()) {
+            return true;
+        }
+
+        $this->addError('license', ExportLicense::denialMessage());
+
+        return false;
     }
 
     public function deleteRows()
@@ -206,6 +235,10 @@ class MeasureSimpleTable extends DataTableComponent
 
     public function xlsExportTot()
     {
+        if (!$this->guardExportLicense()) {
+            return null;
+        }
+
         Session::put('invsimple.xlsExport.inv_ids', $this->getSelected());
         return redirect()->route('exportxls_simple_total');
         // $this->emit('modal.open', 'xls-export.xls-export-modal', ['tasks_ids' => $this->getSelected(), 'type_id' => $this->type_id, 'configs' => $this->buildTasksConfig()]);
@@ -214,6 +247,10 @@ class MeasureSimpleTable extends DataTableComponent
 
     public function xlsExport()
     {
+        if (!$this->guardExportLicense()) {
+            return null;
+        }
+
         Session::put('invsimple.xlsExport.inv_ids', $this->getSelected());
         return redirect()->route('exportxls_simple');
         // $this->emit('modal.open', 'xls-export.xls-export-modal', ['tasks_ids' => $this->getSelected(), 'type_id' => $this->type_id, 'configs' => $this->buildTasksConfig()]);
@@ -222,6 +259,10 @@ class MeasureSimpleTable extends DataTableComponent
 
     public function csvExport()
     {
+        if (!$this->guardExportLicense()) {
+            return null;
+        }
+
         Session::put('invsimple.xlsExport.inv_ids', $this->getSelected());
         return redirect()->route('exportcsv_simple');
         // $this->emit('modal.open', 'xls-export.xls-export-modal', ['tasks_ids' => $this->getSelected(), 'type_id' => $this->type_id, 'configs' => $this->buildTasksConfig()]);
@@ -230,6 +271,10 @@ class MeasureSimpleTable extends DataTableComponent
 
     public function xlsExportStockInv()
     {
+        if (!$this->guardExportLicense()) {
+            return null;
+        }
+
         Session::put('invsimple.xlsExport.inv_ids', $this->getSelected());
         return redirect()->route('exportstockinv');
         // $this->emit('modal.open', 'xls-export.xls-export-modal', ['tasks_ids' => $this->getSelected(), 'type_id' => $this->type_id, 'configs' => $this->buildTasksConfig()]);

@@ -15,6 +15,15 @@ class ProformaRoundTripTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Il download del proforma e' protetto dalla licenza esportazioni. */
+    private function withExportLicense(): void
+    {
+        config([
+            'license.export.enabled' => true,
+            'license.export.year' => (int) date('Y'),
+        ]);
+    }
+
     private function admin(): User
     {
         Role::firstOrCreate(['name' => 'admin'], ['display_name' => 'Admin', 'description' => 'a']);
@@ -27,6 +36,7 @@ class ProformaRoundTripTest extends TestCase
     public function test_il_proforma_e_ricaricabile_dallimport(): void
     {
         $user = $this->admin();
+        $this->withExportLicense();
         $this->actingAs($user);
 
         Product::insert([

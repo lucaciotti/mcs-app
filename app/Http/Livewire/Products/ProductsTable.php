@@ -102,6 +102,15 @@ class ProductsTable extends DataTableComponent
                 )
                 ->html()
                 ->sortable(),
+            // Valore booleano: ->format() mantiene il campo nella SELECT.
+            Column::make("Valorizzazione", "exclude_inventory_valuation")
+                ->format(
+                    fn($value, $row, Column $column) => $value
+                        ? '<span class="badge badge-warning">Escluso</span>'
+                        : '<span class="badge badge-secondary">Incluso</span>'
+                )
+                ->html()
+                ->sortable(),
             Column::make("Dt.Modifica", "updated_at")
                 ->format(
                     fn ($value, $row, Column $column) => '<span class="fa fa-history pr-1"></span>' . $value->format('d-m-Y')
@@ -126,6 +135,19 @@ class ProductsTable extends DataTableComponent
                         $builder->where('products.enabled', false);
                     }
                 }),
+            SelectFilter::make('Valorizzazione')
+                ->options([
+                    '' => 'Tutti',
+                    'included' => 'Solo inclusi',
+                    'excluded' => 'Solo esclusi',
+                ])
+                ->filter(function (Builder $builder, string $value) {
+                    if ($value === 'included') {
+                        $builder->where('products.exclude_inventory_valuation', false);
+                    } elseif ($value === 'excluded') {
+                        $builder->where('products.exclude_inventory_valuation', true);
+                    }
+                }),
         ];
     }
 
@@ -136,6 +158,8 @@ class ProductsTable extends DataTableComponent
             $actions = [
                 'enableRows' => 'Abilita selezionati',
                 'disableRows' => 'Disabilita selezionati',
+                'excludeValuationRows' => 'Escludi da valorizzazione',
+                'includeValuationRows' => 'Includi in valorizzazione',
             ];
         }
 
@@ -166,6 +190,28 @@ class ProductsTable extends DataTableComponent
         }
         Product::whereIn('id', $this->getSelected())->update(['enabled' => false]);
         Log::info('Products bulk disabled', ['ids' => $this->getSelected(), 'by' => Auth::id()]);
+        $this->clearSelected();
+        $this->emit('refreshDatatable');
+    }
+
+    public function excludeValuationRows(): void
+    {
+        if (!$this->canManage()) {
+            return;
+        }
+        Product::whereIn('id', $this->getSelected())->update(['exclude_inventory_valuation' => true]);
+        Log::info('Products bulk excluded from valuation', ['ids' => $this->getSelected(), 'by' => Auth::id()]);
+        $this->clearSelected();
+        $this->emit('refreshDatatable');
+    }
+
+    public function includeValuationRows(): void
+    {
+        if (!$this->canManage()) {
+            return;
+        }
+        Product::whereIn('id', $this->getSelected())->update(['exclude_inventory_valuation' => false]);
+        Log::info('Products bulk included in valuation', ['ids' => $this->getSelected(), 'by' => Auth::id()]);
         $this->clearSelected();
         $this->emit('refreshDatatable');
     }

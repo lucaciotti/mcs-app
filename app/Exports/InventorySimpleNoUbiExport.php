@@ -32,7 +32,12 @@ class InventorySimpleNoUbiExport implements FromArray, WithMapping, WithHeadings
         $rows = [];
         $aProducts = [];
         $aUbi = [];
-        $allRows = InventorySimple::whereIn('id', $this->invIds)->with('product')->get();
+        $allRows = InventorySimple::whereIn('id', $this->invIds)
+            ->with('product')
+            // I prodotti esclusi dalla valorizzazione non entrano nell'export:
+            // hanno un export dedicato.
+            ->whereHas('product', fn ($q) => $q->includedInValuation())
+            ->get();
         foreach ($allRows as $row) {
             $idProd = $row->product_id;
             $codProd = $row->product->code;

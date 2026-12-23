@@ -50,6 +50,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/inventory/exportxls_simple', [App\Http\Controllers\InventoryController::class, 'exportXlsSimple'])->name('exportxls_simple');
         Route::get('/inventory/exportcsv_simple', [App\Http\Controllers\InventoryController::class, 'exportCsvNoUbiSimple'])->name('exportcsv_simple');
         Route::get('/inventory/exportstockinv', [App\Http\Controllers\InventoryController::class, 'exportXlsStockInv'])->name('exportstockinv');
+        Route::get('/inventory/exportxls_simple_excluded', [App\Http\Controllers\InventoryController::class, 'exportXlsSimpleExcluded'])->name('exportxls_simple_excluded');
     });
 });
 

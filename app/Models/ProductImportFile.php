@@ -35,6 +35,12 @@ class ProductImportFile extends Model implements Auditable
     use \OwenIt\Auditing\Auditable;
     use HasFactory;
 
+    /** Import prodotti + giacenze (ProductsImport). */
+    public const TYPE_PRODUCTS = 'products';
+
+    /** Import codici esclusi dalla valorizzazione inventario. */
+    public const TYPE_EXCLUDED = 'excluded';
+
     protected $guarded = ['id', 'created_at', 'updated_at'];
 
     public function userCreated()

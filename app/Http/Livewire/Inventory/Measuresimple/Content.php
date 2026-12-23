@@ -136,7 +136,7 @@ class Content extends DynamicContent
 
     public function updatedCodProd()
     {
-        $records = Product::enabled()->where(function ($q) {
+        $records = Product::measurable()->where(function ($q) {
             $q->where('code', $this->codProd)->orWhere('barcode', $this->codProd);
         })->get();
         if (!$records || $records->count()!=1) {
@@ -193,7 +193,7 @@ class Content extends DynamicContent
 
     public function searchListArt()
     {
-        $this->listProds = Product::enabled()
+        $this->listProds = Product::measurable()
             ->where(function ($q) {
                 $q->where('code', 'like', $this->search . '%')
                     ->orWhere('description', 'like', '%' . $this->search . '%')
@@ -203,7 +203,7 @@ class Content extends DynamicContent
     }
 
     public function selectedProd($code){
-        $this->product = Product::enabled()->where('code', $code)->first();
+        $this->product = Product::measurable()->where('code', $code)->first();
         if (!$this->product) {
             $this->addError('codProd', 'Il Prodotto NON è valido!');
             return;

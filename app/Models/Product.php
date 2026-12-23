@@ -16,6 +16,7 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property string|null $description
  * @property string $unit
  * @property bool $enabled
+ * @property bool $exclude_inventory_valuation
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
  * @property-read \Illuminate\Database\Eloquent\Collection<int, \OwenIt\Auditing\Models\Audit> $audits
@@ -46,11 +47,41 @@ class Product extends Model implements Auditable
 
     protected $casts = [
         'enabled' => 'boolean',
+        'exclude_inventory_valuation' => 'boolean',
     ];
 
     public function scopeEnabled(Builder $query): Builder
     {
         return $query->where('enabled', true);
+    }
+
+    /**
+     * Prodotti che entrano nella valorizzazione dell'inventario.
+     */
+    public function scopeIncludedInValuation(Builder $query): Builder
+    {
+        return $query->where('exclude_inventory_valuation', false);
+    }
+
+    /**
+     * Prodotti esclusi dalla valorizzazione (es. imballaggi).
+     */
+    public function scopeExcludedFromValuation(Builder $query): Builder
+    {
+        return $query->where('exclude_inventory_valuation', true);
+    }
+
+    /**
+     * Un prodotto e' inventariabile se e' abilitato oppure se e' un prodotto
+     * escluso dalla valorizzazione: questi ultimi vanno misurati anche da
+     * disabilitati.
+     */
+    public function scopeMeasurable(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->where('enabled', true)
+                ->orWhere('exclude_inventory_valuation', true);
+        });
     }
 
     public function stocks(): HasMany

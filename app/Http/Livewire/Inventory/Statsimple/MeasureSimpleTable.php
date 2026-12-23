@@ -195,6 +195,7 @@ class MeasureSimpleTable extends DataTableComponent
                 'xlsExport' => 'Export Xls Magazzino/Reparto',
                 'csvExport' => 'Export Xls GESTIONALE',
                 'xlsExportStockInv' => 'Export Xls Prodotti in giacenza (No Inv)',
+                'xlsExportExcluded' => 'Export Xls Prodotti esclusi da valorizzazione',
             ];
         }
 
@@ -296,5 +297,19 @@ class MeasureSimpleTable extends DataTableComponent
         return redirect()->route('exportstockinv');
         // $this->emit('modal.open', 'xls-export.xls-export-modal', ['tasks_ids' => $this->getSelected(), 'type_id' => $this->type_id, 'configs' => $this->buildTasksConfig()]);
         // dd($this->getSelected());
+    }
+
+    /**
+     * Export dei soli prodotti esclusi dalla valorizzazione (es. imballaggi).
+     * Non compaiono negli altri export di inventario.
+     */
+    public function xlsExportExcluded()
+    {
+        if (!$this->guardExportLicense()) {
+            return null;
+        }
+
+        Session::put('invsimple.xlsExport.inv_ids', $this->getSelected());
+        return redirect()->route('exportxls_simple_excluded');
     }
 }

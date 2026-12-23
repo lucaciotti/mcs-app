@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\InventorySimpleExcludedExport;
 use App\Exports\InventorySimpleExport;
 use App\Exports\InventorySimpleNoUbiExport;
 use App\Exports\InventorySimpleTotalExport;
@@ -110,6 +111,18 @@ class InventoryController extends Controller
         $req->session()->forget('invsimple.xlsExport.inv_ids');
         $filename = 'InvSimpleTotal_Export_' . Carbon::now()->format('YmdHis') . '.xlsx';
         return Excel::download(new InventorySimpleTotalExport($inv_ids), $filename);
+    }
+
+    /**
+     * Export dei soli prodotti esclusi dalla valorizzazione inventario
+     * (es. imballaggi): non compaiono negli altri export.
+     */
+    public function exportXlsSimpleExcluded(Request $req)
+    {
+        $inv_ids = $req->session()->get('invsimple.xlsExport.inv_ids');
+        $req->session()->forget('invsimple.xlsExport.inv_ids');
+        $filename = 'InvSimpleEsclusi_Export_' . Carbon::now()->format('YmdHis') . '.xlsx';
+        return Excel::download(new InventorySimpleExcludedExport($inv_ids), $filename);
     }
 
     public function exportCsvNoUbiSimple(Request $req)

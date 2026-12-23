@@ -44,7 +44,10 @@ class StockProductInvExport implements FromArray, WithMapping, WithHeadings, Sho
     {
         $rows = [];
 
-        $query = Product::query()->select('products.id');
+        $query = Product::query()
+            ->select('products.id')
+            // I prodotti esclusi dalla valorizzazione hanno un export dedicato.
+            ->where('products.exclude_inventory_valuation', false);
         $query = $query->selectRaw('MAX(products.code) as product_code');
         $query = $query->selectRaw('MAX(products.description) as product_description');
         $query = $query->selectRaw('MAX(products.cost) as product_cost');

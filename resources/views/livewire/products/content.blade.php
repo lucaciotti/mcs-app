@@ -60,6 +60,11 @@
                 </button>
                 {{-- @endpermission --}}
 
+                <button class="btn btn-outline-warning btn-block"
+                    onclick="Livewire.emit('modal.open', 'products-import-file.excluded-import-modal-edit');">
+                    <span class="fa fa-file-import"></span> Importa Articoli esclusi da valorizzazione
+                </button>
+
                 <a class="btn btn-outline-success btn-block"
                     href="{{ route('products_export_proforma', ['year' => $stock_year]) }}">
                     <span class="fa fa-file-excel"></span> Proforma Excel Prodotti/Giacenze {{ $stock_year }}

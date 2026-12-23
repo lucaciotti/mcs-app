@@ -83,6 +83,73 @@ class BulkEnabledTest extends TestCase
         $this->assertSame(1, (int) Product::where('code', 'P001')->value('enabled'), 'un utente semplice non deve poter disabilitare');
     }
 
+    public function test_admin_sees_valuation_bulk_actions_and_can_exclude_selected(): void
+    {
+        $this->actingAs($this->userWithRole('admin'));
+        $this->seedProducts();
+
+        $ids = Product::whereIn('code', ['P001', 'P002'])
+            ->pluck('id')->map(fn ($id) => (string) $id)->toArray();
+
+        Livewire::test(ProductsTable::class)
+            ->assertSee('Escludi da valorizzazione')
+            ->assertSee('Includi in valorizzazione')
+            ->set('selected', $ids)
+            ->call('excludeValuationRows')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, (int) Product::where('code', 'P001')->value('exclude_inventory_valuation'));
+        $this->assertSame(1, (int) Product::where('code', 'P002')->value('exclude_inventory_valuation'));
+        $this->assertSame(0, (int) Product::where('code', 'P003')->value('exclude_inventory_valuation'), 'P003 non era selezionato');
+    }
+
+    public function test_admin_can_include_selected_in_valuation(): void
+    {
+        $this->actingAs($this->userWithRole('admin'));
+        $this->seedProducts();
+        Product::where('code', 'P003')->update(['exclude_inventory_valuation' => true]);
+
+        $id = (string) Product::where('code', 'P003')->value('id');
+
+        Livewire::test(ProductsTable::class)
+            ->set('selected', [$id])
+            ->call('includeValuationRows')
+            ->assertHasNoErrors();
+
+        $this->assertSame(0, (int) Product::where('code', 'P003')->value('exclude_inventory_valuation'));
+        $this->assertSame(0, (int) Product::where('code', 'P003')->value('enabled'), 'l\'azione non tocca enabled');
+    }
+
+    public function test_plain_user_cannot_bulk_toggle_valuation(): void
+    {
+        $this->actingAs($this->userWithRole('user'));
+        $this->seedProducts();
+
+        $id = (string) Product::where('code', 'P001')->value('id');
+
+        Livewire::test(ProductsTable::class)
+            ->assertDontSee('Escludi da valorizzazione')
+            ->set('selected', [$id])
+            ->call('excludeValuationRows');
+
+        $this->assertSame(0, (int) Product::where('code', 'P001')->value('exclude_inventory_valuation'), 'un utente semplice non deve poter escludere');
+    }
+
+    public function test_manager_can_bulk_toggle_valuation(): void
+    {
+        $this->actingAs($this->userWithRole('manager'));
+        $this->seedProducts();
+
+        $id = (string) Product::where('code', 'P001')->value('id');
+
+        Livewire::test(ProductsTable::class)
+            ->set('selected', [$id])
+            ->call('excludeValuationRows')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, (int) Product::where('code', 'P001')->value('exclude_inventory_valuation'));
+    }
+
     public function test_manager_can_bulk_toggle_warehouses(): void
     {
         $this->actingAs($this->userWithRole('manager'));

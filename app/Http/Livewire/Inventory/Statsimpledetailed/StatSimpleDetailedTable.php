@@ -143,47 +143,44 @@ class StatSimpleDetailedTable extends DataTableComponent
                 ->label(
                     fn ($row, Column $column) =>  $row['product_code']
                 )->html()
-                ->searchable(),
+                ->searchable(
+                    fn (Builder $query, string $search) => $query->orWhere('products.code', 'like', '%' . $search . '%')
+                ),
             Column::make("Descr. Prodotto")
                 ->label(
                     fn ($row, Column $column) =>  $row['product_description']
                 )->html()
-                ->searchable(),
+                ->searchable(
+                    fn (Builder $query, string $search) => $query->orWhere('products.description', 'like', '%' . $search . '%')
+                ),
             Column::make("Costo Prodotto")
                 ->label(
                     fn ($row, Column $column) =>  $row['product_cost']
-                )->html()
-                ->searchable(),
+                )->html(),
             Column::make("U.M.")
                 ->label(
                     fn ($row, Column $column) =>  $row['product_unit']
-                )->html()
-                ->searchable(),
+                )->html(),
             Column::make("Qta Inv.")
                 ->label(
                     fn ($row, Column $column) =>  $row['qta_inv']
-                )->html()
-                ->searchable(),
+                )->html(),
             Column::make("Qta Giac.")
                 ->label(
                     fn ($row, Column $column) =>  $row['qta_giac'] ?? 0
-                )->html()
-                ->searchable(),
+                )->html(),
             Column::make("Qta Delta")
                 ->label(
                     fn ($row, Column $column) =>  $row['delta'] ?? 0
-                )->html()
-                ->searchable(),
+                )->html(),
             Column::make("Costo Qta Inv.")
                 ->label(
                     fn ($row, Column $column) =>  money($row['cost_inv'] ?? 0)
-                )->html()
-                ->searchable(),
+                )->html(),
             Column::make("Costo Qta Delta")
                 ->label(
                     fn ($row, Column $column) =>  money($row['cost_delta'] ?? 0)
-                )->html()
-                ->searchable(),
+                )->html(),
         ];
         // $columns = [];
         // array_push(
@@ -210,6 +207,45 @@ class StatSimpleDetailedTable extends DataTableComponent
         //     );
         // }
         // return $columns;
+    }
+
+    public function filters(): array
+    {
+        return [
+            TextFilter::make('Prodotto', 'product_code')
+                ->config([
+                    'placeholder' => 'Cerca codice prodotto',
+                ])
+                ->filter(function (Builder $builder, string $value) {
+                    $builder->where('products.code', 'like', '%' . $value . '%');
+                }),
+
+            TextFilter::make('Descrizione', 'product_desc')
+                ->config([
+                    'placeholder' => 'Cerca descrizione',
+                ])
+                ->filter(function (Builder $builder, string $value) {
+                    $builder->where('products.description', 'like', '%' . $value . '%');
+                }),
+
+            SelectFilter::make('Delta', 'delta_filter')
+                ->options([
+                    '' => 'Tutti',
+                    'pos' => 'Solo delta positivo',
+                    'neg' => 'Solo delta negativo',
+                    'zero' => 'Solo delta zero',
+                ])
+                ->filter(function (Builder $builder, string $value) {
+                    if ($value === 'pos') {
+                        $builder->having('delta', '>', 0);
+                    } elseif ($value === 'neg') {
+                        $builder->having('delta', '<', 0);
+                    } elseif ($value === 'zero') {
+                        // Confronto su decimali: 'delta' = 0 esatto sarebbe fragile.
+                        $builder->havingRaw('ABS(delta) < 0.0001');
+                    }
+                }),
+        ];
     }
 
     // public function filters(): array

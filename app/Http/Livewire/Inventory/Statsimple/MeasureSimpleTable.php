@@ -6,6 +6,7 @@ use Rappasoft\LaravelLivewireTables\DataTableComponent;
 use Rappasoft\LaravelLivewireTables\Views\Column;
 use Illuminate\Database\Eloquent\Builder;
 use App\Models\InventoryMeasurement;
+use App\Models\InventorySession;
 use App\Models\InventorySimple;
 use App\Models\Warehouse;
 use App\Models\WarehouseType;
@@ -185,43 +186,59 @@ class MeasureSimpleTable extends DataTableComponent
     {
         $actions = [];
         if (Auth::user()->hasPermission('tasks-update')) {
+            // I pulsanti export restano sempre visibili: la licenza viene
+            // verificata al momento dell'esportazione, sull'esercizio scelto.
             $actions = [
                 'deleteRows' => 'Cancella Sparata',
+                'hr1' => '---------------------------',
+                'xlsExportTot' => 'Export Xls Totali+Costo',
+                'xlsExport' => 'Export Xls Magazzino/Reparto',
+                'csvExport' => 'Export Xls GESTIONALE',
+                'xlsExportStockInv' => 'Export Xls Prodotti in giacenza (No Inv)',
             ];
-
-            // Le esportazioni compaiono solo con licenza attiva per l'anno in corso.
-            if (ExportLicense::isEnabled()) {
-                $actions += [
-                    'hr1' => '---------------------------',
-                    'xlsExportTot' => 'Export Xls Totali+Costo',
-                    'xlsExport' => 'Export Xls Magazzino/Reparto',
-                    'csvExport' => 'Export Xls GESTIONALE',
-                    'xlsExportStockInv' => 'Export Xls Prodotti in giacenza (No Inv)',
-                ];
-            }
         }
 
         return $actions;
     }
 
     /**
-     * Licenza esportazioni attiva per l'anno in corso?
+     * Esercizio dell'inventario attualmente selezionato.
      */
-    public function exportLicenseEnabled(): bool
+    public function exportExerciseYear(): ?int
     {
-        return ExportLicense::isEnabled();
+        if (empty($this->invSession_id)) {
+            return null;
+        }
+
+        $year = InventorySession::whereKey($this->invSession_id)->value('year');
+
+        return $year !== null ? (int) $year : null;
     }
 
     /**
-     * Blocca l'esportazione e mostra il messaggio di licenza se non attiva.
+     * La licenza copre l'esercizio selezionato?
+     */
+    public function exportLicenseEnabled(): bool
+    {
+        return ExportLicense::allows($this->exportExerciseYear());
+    }
+
+    /**
+     * Blocca l'esportazione e mostra il messaggio di licenza se l'esercizio
+     * selezionato non e' coperto dalla licenza.
      */
     private function guardExportLicense(): bool
     {
-        if (ExportLicense::isEnabled()) {
+        $year = $this->exportExerciseYear();
+
+        if (ExportLicense::allows($year)) {
             return true;
         }
 
-        $this->addError('license', ExportLicense::denialMessage());
+        // I pulsanti restano visibili: il messaggio compare solo al tentativo
+        // di esportare un esercizio non coperto dalla licenza.
+        session()->flash('error', ExportLicense::denialMessage($year));
+        $this->redirect(route('inventory_stats_simple'));
 
         return false;
     }

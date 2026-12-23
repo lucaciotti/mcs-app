@@ -5,13 +5,15 @@ namespace App\Support;
 /**
  * Licenza per le esportazioni di inventario e statistiche.
  *
- * La licenza vale per un singolo anno: serve il flag abilitato e l'anno
- * corrente che coincide con quello indicato in .env.
+ * La licenza copre un singolo esercizio (anno): l'esportazione e' consentita
+ * solo se l'esercizio esportato coincide con quello configurato in `.env`.
+ * I pulsanti restano sempre visibili: il controllo avviene sull'esecuzione
+ * dell'export (vedi EnsureExportLicense).
  */
 class ExportLicense
 {
     /**
-     * Anno a cui si riferisce la licenza configurata.
+     * Esercizio coperto dalla licenza configurata.
      */
     public static function year(): int
     {
@@ -19,24 +21,45 @@ class ExportLicense
     }
 
     /**
-     * Vero solo se la licenza e' attiva per l'anno in corso.
+     * Il flag della licenza e' acceso (a prescindere dall'esercizio).
      */
-    public static function isEnabled(): bool
+    public static function isActive(): bool
     {
-        if (!config('license.export.enabled')) {
-            return false;
-        }
-
-        return static::year() === (int) date('Y');
+        return (bool) config('license.export.enabled');
     }
 
     /**
-     * Messaggio da mostrare all'utente quando la licenza non e' attiva.
+     * L'esercizio indicato e' coperto dalla licenza.
      */
-    public static function denialMessage(): string
+    public static function allows(?int $exerciseYear): bool
     {
-        return 'Licenza non abilitata per l\'anno ' . date('Y')
-            . '. Le esportazioni di inventario e statistiche sono disabilitate:'
-            . ' contattare l\'amministratore.';
+        return static::isActive()
+            && $exerciseYear !== null
+            && $exerciseYear === static::year();
+    }
+
+    /**
+     * Licenza valida per l'esercizio in corso.
+     */
+    public static function isEnabled(): bool
+    {
+        return static::allows((int) date('Y'));
+    }
+
+    /**
+     * Messaggio da mostrare all'utente quando l'export viene bloccato.
+     */
+    public static function denialMessage(?int $exerciseYear = null): string
+    {
+        $exerciseYear = $exerciseYear ?? (int) date('Y');
+
+        if (!static::isActive()) {
+            return 'Licenza non abilitata. Le esportazioni relative all\'esercizio '
+                . $exerciseYear . ' sono disabilitate: contattare l\'amministratore.';
+        }
+
+        return 'Licenza non abilitata per l\'esercizio ' . $exerciseYear
+            . ': le esportazioni sono consentite solo per l\'esercizio ' . static::year()
+            . '. Contattare l\'amministratore.';
     }
 }

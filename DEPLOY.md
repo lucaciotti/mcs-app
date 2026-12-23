@@ -248,8 +248,8 @@ Tieni per qualche giorno il vecchio MySQL **fermo ma non disinstallato**
 # licenza esportazioni (inventario / statistiche)
 ./build.sh license            # interattivo: mostra lo stato e chiede se attivare
 ./build.sh license status     # solo stato
-./build.sh license on         # abilita per l'anno corrente
-./build.sh license on 2027    # abilita per un anno specifico
+./build.sh license on         # abilita per l'esercizio corrente
+./build.sh license on 2027    # abilita per un esercizio specifico
 ./build.sh license off        # disabilita
 
 # invocazione diretta equivalente
@@ -279,14 +279,19 @@ docker run --rm -v mcs-app_mcs-backups:/b -v "$PWD":/out alpine \
 ## 8b. Licenza delle esportazioni
 
 Le esportazioni di **inventario** (Export Xls Totali+Costo, Magazzino/Reparto,
-GESTIONALE, Prodotti in giacenza) e il **proforma prodotti** sono disponibili
-solo se la licenza è abilitata **per l'anno in corso**.
+GESTIONALE, Prodotti in giacenza) e il **proforma prodotti** sono consentite
+solo per l'**esercizio coperto dalla licenza**.
+
+I pulsanti di export restano **sempre visibili**: il blocco scatta solo al
+tentativo di esportare un inventario di un esercizio diverso da quello
+licenziato. Così l'utente vede sempre le funzionalità disponibili e riceve un
+messaggio chiaro solo quando prova a uscire dall'esercizio licenziato.
 
 Due variabili in `.env.production` (lette da `config/license.php`):
 
 ```dotenv
-EXPORT_LICENSE_ENABLED=true     # false = esportazioni disabilitate
-EXPORT_LICENSE_YEAR=2026        # deve coincidere con l'anno corrente
+EXPORT_LICENSE_ENABLED=true     # false = nessun esercizio esportabile
+EXPORT_LICENSE_YEAR=2026        # esercizio coperto dalla licenza
 ```
 
 Gestione con il comando dedicato (modifica il file e ricrea i container):
@@ -294,21 +299,24 @@ Gestione con il comando dedicato (modifica il file e ricrea i container):
 ```bash
 ./build.sh license          # stato + domanda interattiva
 ./build.sh license status   # solo stato
-./build.sh license on       # attiva per l'anno corrente
-./build.sh license on 2027  # attiva per un anno preciso
+./build.sh license on       # attiva per l'esercizio corrente
+./build.sh license on 2027  # attiva per un esercizio preciso
 ./build.sh license off      # disattiva
 ```
 
-Quando la licenza non è valida:
+Quando l'export non è consentito:
 
-- le voci di export **spariscono** dal menu bulk della tabella misurazioni;
-- il pulsante *Proforma Excel Prodotti/Giacenze* resta visibile ma riporta un
-  messaggio d'errore;
-- le route di export rispondono con un redirect e il messaggio
-  *«Licenza non abilitata per l'anno YYYY…»*, mostrato in cima alla pagina.
+- i pulsanti restano al loro posto (menu bulk delle misurazioni e proforma);
+- l'export dell'esercizio licenziato funziona normalmente;
+- l'export di un **esercizio diverso** viene bloccato con il messaggio
+  *«Licenza non abilitata per l'esercizio YYYY: le esportazioni sono consentite
+  solo per l'esercizio ZZZZ…»*, mostrato in cima alla pagina.
 
-All'inizio di ogni anno la licenza scade da sola (anno diverso) e va rinnovata
-con `./build.sh license on`.
+Il controllo avviene sull'esercizio effettivamente esportato: per il proforma
+è il parametro `?year=` della richiesta, per gli export inventario è l'anno
+della sessione inventariale selezionata. Il blocco è applicato sia nel
+componente Livewire sia nel middleware `EnsureExportLicense` sulle route, così
+non è aggirabile chiamando l'URL direttamente.
 
 ---
 

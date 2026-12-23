@@ -2,10 +2,11 @@
 namespace Tests\Feature;
 
 use App\Http\Livewire\Inventory\Statsimple\MeasureSimpleTable;
-use App\Models\{Permission, Role, User};
+use App\Models\{InventorySession, InventorySimple, Permission, Product, Role, User, Warehouse, WarehouseType};
 use App\Support\ExportLicense;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Session;
 use Tests\TestCase;
 
 class ExportLicenseTest extends TestCase
@@ -49,6 +50,34 @@ class ExportLicenseTest extends TestCase
         ];
     }
 
+    /** Inventario di un dato esercizio, con una riga selezionabile. */
+    private function inventoryOfYear(int $year): InventorySession
+    {
+        // product_id 1 e' inserito esplicitamente: su MySQL la FK lo richiede.
+        Product::insert([
+            ['id' => 1, 'code' => 'P001', 'description' => 'VITE', 'unit' => 'PZ', 'cost' => 1,
+             'barcode' => 'B1', 'enabled' => 1, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $session = InventorySession::create([
+            'description' => 'Inventario ' . $year,
+            'date_start' => now()->subDay(),
+            'date_end' => now()->addDay(),
+            'active' => 1,
+            'month' => 1,
+            'year' => $year,
+        ]);
+
+        InventorySimple::insert([
+            ['product_id' => 1, 'inventory_session_id' => $session->id, 'qty' => 1,
+             'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        Session::put('inventory.session.id', $session->id);
+
+        return $session;
+    }
+
     public function test_licenza_attiva_anno_corrente(): void
     {
         $this->setLicense(true);
@@ -67,71 +96,46 @@ class ExportLicenseTest extends TestCase
         $this->assertFalse(ExportLicense::isEnabled());
     }
 
+    public function test_esercizio_coperto_solo_se_coincide_con_la_licenza(): void
+    {
+        $this->setLicense(true, 2026);
+
+        $this->assertTrue(ExportLicense::allows(2026));
+        $this->assertFalse(ExportLicense::allows(2025), 'esercizio diverso -> non coperto');
+        $this->assertFalse(ExportLicense::allows(null), 'esercizio sconosciuto -> non coperto');
+    }
+
+    public function test_licenza_spenta_nega_qualsiasi_esercizio(): void
+    {
+        $this->setLicense(false, 2026);
+        $this->assertFalse(ExportLicense::allows(2026));
+    }
+
     public function test_messaggio_contiene_anno_corrente(): void
     {
         $this->assertStringContainsString((string) date('Y'), ExportLicense::denialMessage());
         $this->assertStringContainsString('Licenza non abilitata', ExportLicense::denialMessage());
     }
 
-    public function test_route_export_bloccate_senza_licenza(): void
+    public function test_messaggio_esercizio_diverso_cita_entrambi_gli_anni(): void
     {
-        $this->setLicense(false);
-        $admin = $this->admin();
+        $this->setLicense(true, 2026);
 
-        foreach ($this->routeNames() as $name) {
-            $res = $this->actingAs($admin)->get(route($name));
-            $res->assertRedirect();
-            $res->assertSessionHas('error');
-        }
+        $msg = ExportLicense::denialMessage(2025);
+
+        $this->assertStringContainsString('2025', $msg, 'esercizio richiesto');
+        $this->assertStringContainsString('2026', $msg, 'esercizio della licenza');
     }
 
-    public function test_il_messaggio_di_licenza_si_vede_in_pagina(): void
-    {
-        $this->setLicense(false);
-        $admin = $this->admin();
+    // ------------------------------------------------------------------
+    // I pulsanti restano sempre visibili
+    // ------------------------------------------------------------------
 
-        // Bloccata -> redirect -> la pagina di arrivo mostra il messaggio.
-        $this->actingAs($admin)
-            ->followingRedirects()
-            ->get(route('exportxls_simple'))
-            ->assertSee('Licenza non abilitata per l\'anno ' . date('Y'))
-            ->assertSee('alert-danger', false);
-    }
-
-    public function test_route_export_passano_il_middleware_con_licenza(): void
-    {
-        $this->setLicense(true);
-        $admin = $this->admin();
-
-        // Non devono essere redirette dal middleware (possono poi fallire per
-        // dati mancanti: qui interessa solo che il middleware lasci passare).
-        foreach ($this->routeNames() as $name) {
-            $res = $this->actingAs($admin)->get(route($name));
-            $this->assertFalse(
-                $res->baseResponse->isRedirect() && session('error') !== null,
-                "route {$name} non deve essere bloccata dal middleware"
-            );
-        }
-    }
-
-    public function test_bulk_actions_senza_licenza_non_mostrano_export(): void
+    public function test_bulk_actions_mostrano_sempre_export_anche_senza_licenza(): void
     {
         $this->setLicense(false);
         $this->actingAs($this->admin());
-
-        $actions = Livewire::test(MeasureSimpleTable::class)->instance()->bulkActions();
-
-        $this->assertArrayHasKey('deleteRows', $actions);
-        $this->assertArrayNotHasKey('xlsExport', $actions);
-        $this->assertArrayNotHasKey('xlsExportTot', $actions);
-        $this->assertArrayNotHasKey('csvExport', $actions);
-        $this->assertArrayNotHasKey('xlsExportStockInv', $actions);
-    }
-
-    public function test_bulk_actions_con_licenza_mostrano_export(): void
-    {
-        $this->setLicense(true);
-        $this->actingAs($this->admin());
+        $this->inventoryOfYear(2026);
 
         $actions = Livewire::test(MeasureSimpleTable::class)->instance()->bulkActions();
 
@@ -142,13 +146,102 @@ class ExportLicenseTest extends TestCase
         $this->assertArrayHasKey('xlsExportStockInv', $actions);
     }
 
-    public function test_metodo_export_senza_licenza_imposta_errore(): void
+    public function test_bulk_actions_mostrano_export_anche_con_esercizio_non_coperto(): void
+    {
+        $this->setLicense(true, 2026);
+        $this->actingAs($this->admin());
+        $this->inventoryOfYear(2025); // esercizio diverso da quello della licenza
+
+        $actions = Livewire::test(MeasureSimpleTable::class)->instance()->bulkActions();
+
+        $this->assertArrayHasKey('xlsExport', $actions);
+    }
+
+    // ------------------------------------------------------------------
+    // Il blocco scatta sull'esercizio esportato
+    // ------------------------------------------------------------------
+
+    public function test_export_bloccato_se_esercizio_diverso_dalla_licenza(): void
+    {
+        $this->setLicense(true, 2026);
+        $admin = $this->admin();
+        $this->inventoryOfYear(2025);
+
+        Livewire::actingAs($admin)
+            ->test(MeasureSimpleTable::class)
+            ->set('selected', [1])
+            ->call('xlsExport')
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertStringContainsString('2025', session('error'));
+    }
+
+    public function test_export_consentito_se_esercizio_coincide(): void
+    {
+        $this->setLicense(true, 2025);
+        $admin = $this->admin();
+        $this->inventoryOfYear(2025);
+
+        $component = Livewire::actingAs($admin)->test(MeasureSimpleTable::class);
+
+        $this->assertTrue($component->instance()->exportLicenseEnabled());
+    }
+
+    public function test_route_export_inventario_bloccate_se_esercizio_non_coperto(): void
+    {
+        $this->setLicense(true, 2026);
+        $admin = $this->admin();
+        $this->inventoryOfYear(2025); // esercizio diverso
+
+        // Come fa il componente: gli id selezionati viaggiano in sessione.
+        Session::put('invsimple.xlsExport.inv_ids', [1]);
+
+        $res = $this->actingAs($admin)->get(route('exportxls_simple'));
+
+        $res->assertRedirect();
+        $res->assertSessionHas('error');
+        $this->assertStringContainsString('2025', session('error'));
+    }
+
+    public function test_route_export_passano_il_middleware_con_esercizio_coperto(): void
+    {
+        $this->setLicense(true, 2025);
+        $admin = $this->admin();
+        $this->inventoryOfYear(2025);
+
+        Session::put('invsimple.xlsExport.inv_ids', [1]);
+
+        $res = $this->actingAs($admin)->get(route('exportxls_simple'));
+
+        $this->assertFalse(
+            $res->baseResponse->isRedirect() && session('error') !== null,
+            'export dell\'esercizio coperto non deve essere bloccato'
+        );
+    }
+
+    public function test_proforma_bloccato_su_esercizio_non_coperto(): void
+    {
+        $this->setLicense(true, 2026);
+        $admin = $this->admin();
+
+        $res = $this->actingAs($admin)->get(route('products_export_proforma', ['year' => 2025]));
+
+        $res->assertRedirect();
+        $res->assertSessionHas('error');
+        $this->assertStringContainsString('2025', session('error'));
+    }
+
+    public function test_il_messaggio_di_licenza_si_vede_in_pagina(): void
     {
         $this->setLicense(false);
-        $this->actingAs($this->admin());
+        $admin = $this->admin();
 
-        Livewire::test(MeasureSimpleTable::class)
-            ->call('xlsExport')
-            ->assertHasErrors(['license']);
+        // Bloccata -> redirect -> la pagina di arrivo mostra il messaggio.
+        $this->actingAs($admin)
+            ->followingRedirects()
+            ->get(route('products_export_proforma', ['year' => (int) date('Y')]))
+            ->assertSee('Licenza non abilitata')
+            ->assertSee('alert-danger', false);
     }
 }

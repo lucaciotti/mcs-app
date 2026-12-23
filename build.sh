@@ -14,7 +14,7 @@
 #   ./build.sh logs [svc]   segue i log
 #   ./build.sh ps           stato dei container
 #   ./build.sh migrate      riesegue le migrazioni a mano
-#   ./build.sh license      gestisce la licenza delle esportazioni (anno corrente)
+#   ./build.sh license      gestisce la licenza delle esportazioni (esercizio)
 #   ./build.sh license on [anno] | off | status
 set -euo pipefail
 
@@ -109,17 +109,17 @@ license_status() {
     year="${year:-$current}"
 
     echo "  Licenza esportazioni : ${enabled}"
-    echo "  Anno licenza         : ${year}   (anno corrente: ${current})"
-    if [ "${enabled,,}" = "true" ] && [ "$year" = "$current" ]; then
-        c_ok "Esportazioni ABILITATE"
+    echo "  Esercizio licenziato : ${year}   (anno corrente: ${current})"
+    if [ "${enabled,,}" = "true" ]; then
+        c_ok "Esportazioni ABILITATE per l'esercizio ${year}"
+        if [ "$year" != "$current" ]; then
+            c_info "L'anno corrente e' ${current}: gli export dell'esercizio ${year} funzionano,"
+            c_info "quelli degli altri esercizi mostrano il messaggio di licenza mancante."
+        fi
     else
-        c_err "Esportazioni DISABILITATE"
-        if [ "${enabled,,}" = "true" ] && [ "$year" != "$current" ]; then
-            if [ "$year" -lt "$current" ]; then
-                c_info "Licenza scaduta (${year}): rinnovala con './build.sh license on ${current}'"
-            else
-                c_info "Licenza gia' emessa per il ${year}, non ancora valida: oggi serve './build.sh license on ${current}'"
-            fi
+        c_err "Esportazioni DISABILITATE (nessun esercizio abilitato)"
+        if [ "$year" != "$current" ]; then
+            c_info "Licenza configurata per l'esercizio ${year}: riattivala con './build.sh license on ${current}'"
         fi
     fi
 
@@ -138,7 +138,7 @@ license_command() {
         year="${2:-$year}"
         set_env_var EXPORT_LICENSE_ENABLED true
         set_env_var EXPORT_LICENSE_YEAR "$year"
-        c_ok "Licenza esportazioni attivata per l'anno ${year}"
+        c_ok "Licenza esportazioni attivata per l'esercizio ${year}"
         license_status
         reload_app_config
         ;;
@@ -152,11 +152,11 @@ license_command() {
         echo "Stato attuale:"
         license_status
         echo
-        read -rp "  Abilitare le esportazioni per l'anno ${year}? [s/N]: " ans
+        read -rp "  Abilitare le esportazioni per l'esercizio ${year}? [s/N]: " ans
         if [[ "${ans,,}" =~ ^(s|si|y|yes)$ ]]; then
             set_env_var EXPORT_LICENSE_ENABLED true
             set_env_var EXPORT_LICENSE_YEAR "$year"
-            c_ok "Licenza esportazioni attivata per l'anno ${year}"
+            c_ok "Licenza esportazioni attivata per l'esercizio ${year}"
         else
             set_env_var EXPORT_LICENSE_ENABLED false
             c_ok "Licenza esportazioni disattivata"

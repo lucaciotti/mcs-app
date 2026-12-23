@@ -7,9 +7,11 @@ return [
     | Licenza esportazioni (inventario / statistiche)
     |--------------------------------------------------------------------------
     |
-    | Le esportazioni sono utilizzabili solo se la licenza e' abilitata E
-    | l'anno della licenza coincide con l'anno in corso. Si gestisce da
-    | `.env` con il comando `./build.sh license`.
+    | Le esportazioni sono consentite solo se la licenza e' abilitata E
+    | l'esercizio esportato coincide con `year`. I pulsanti di export restano
+    | sempre visibili: il blocco scatta solo al tentativo di esportare un
+    | inventario di un esercizio diverso. Si gestisce da `.env` con il
+    | comando `./build.sh license`.
     |
     */
 
